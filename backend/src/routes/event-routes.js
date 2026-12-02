@@ -1,3 +1,4 @@
+import { auth } from "../middleware/auth.js";
 import { Router } from "express";
 import {
   createEvent,
@@ -13,8 +14,8 @@ const router = Router();
 router.get("/", getEvents);
 router.get("/upcoming", getUpcomingEvents); // Mutlaka /:id'den önce yazılır
 router.get("/:id", getEventById);
-router.post("/", createEvent);
-router.patch("/:id", updateEvent);
-router.delete("/:id", deleteEvent);
+router.post("/", auth, createEvent);
+router.patch("/:id", auth, updateEvent);
+router.delete("/:id", auth, deleteEvent);
 
 export default router;

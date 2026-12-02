@@ -55,8 +55,11 @@ export async function getEventById(req, res, next) {
 // POST /events
 export async function createEvent(req, res, next) {
   try {
-    const event = await Event.create(req.body ?? {});
-    res.status(201).json(event);
+   const event = await Event.create({
+  ...req.body,
+  owner: req.user.id,
+});
+res.status(201).json(event);
   } catch (err) {
     if (err.name === "ValidationError" || err.name === "CastError") {
       return res.status(400).json({ error: { message: err.message } });
@@ -65,48 +68,59 @@ export async function createEvent(req, res, next) {
   }
 }
 
-// Adım 3 & 4: PATCH /events/:id (Kısmi güncelleme)
+
+   // PATCH /events/:id
 export async function updateEvent(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
 
-    const body = req.body ?? {};
-    if (Object.keys(body).length === 0) {
-      return res.status(400).json({ error: { message: "Body is empty" } });
-    }
-
-    const korunan = Object.keys(body).filter((k) =>
-      KORUNAN_ALANLAR.includes(k)
-    );
-    if (korunan.length > 0) {
-      return res.status(400).json({
-        error: { message: `${korunan.join(", ")} cannot be changed` },
-      });
-    }
-
-    const event = await Event.findByIdAndUpdate(req.params.id, body, {
-      returnDocument: "after",
-      runValidators: true,
-    });
-
+    // 1. Önce etkinliği bul (yoksa 404)
+    const event = await Event.findById(req.params.id);
     if (!event) return notFound(res);
+
+    // 2. Sonra sahibi mi diye bak (değilse 403)
+    if (event.owner.toString() !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: { message: "You do not own this event" } });
+    }
+
+    // 3. Değiştirilemeyen alanları engelle ve güncelle (200)
+    const updates = { ...req.body };
+    delete updates._id;
+    delete updates.createdAt;
+    delete updates.updatedAt;
+    delete updates.owner;
+
+    Object.assign(event, updates);
+    await event.save();
     res.json(event);
   } catch (err) {
-    if (err.name === "ValidationError" || err.name === "CastError") {
+    if (err.name === "ValidationError") {
       return res.status(400).json({ error: { message: err.message } });
     }
     next(err);
   }
 }
 
-// Adım 5: DELETE /events/:id (204 No Content)
+// DELETE /events/:id
 export async function deleteEvent(req, res, next) {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return notFound(res);
 
-    const event = await Event.findByIdAndDelete(req.params.id);
+    // 1. Önce etkinliği bul (yoksa 404)
+    const event = await Event.findById(req.params.id);
     if (!event) return notFound(res);
 
+    // 2. Sonra sahibi mi diye bak (değilse 403)
+    if (event.owner.toString() !== req.user.id) {
+      return res
+        .status(403)
+        .json({ error: { message: "You do not own this event" } });
+    }
+
+    // 3. Sahibiyse sil (204)
+    await event.deleteOne();
     res.status(204).end();
   } catch (err) {
     next(err);
